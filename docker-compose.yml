@@ -1,0 +1,44 @@
+# ============================================================================
+#  Webbook — OWASP Top 10 2017 · A9 Using Components with Known Vulnerabilities
+#  ---------------------------------------------------------------------------
+#  Two builds of ONE identical source tree. The only difference is the pinned
+#  Next.js version, which is the entire point of the lesson.
+#
+#    http://localhost:8080   next@15.1.0   VULNERABLE  (CVE-2025-55182)
+#    http://localhost:8081   next@15.1.9   PATCHED
+#
+#  SAFETY — this stack is deliberately exploitable:
+#    * ports are bound to 127.0.0.1 only, never 0.0.0.0
+#    * no host directories are mounted into the containers
+#    * the app runs as the unprivileged `node` user
+#    * pids/memory are capped so a demo payload cannot run away with the host
+#  Do not run it on a shared machine or anywhere reachable from a network.
+# ============================================================================
+services:
+  webbook:
+    build:
+      context: ./webbook
+      args:
+        NEXT_VERSION: 15.1.0
+        # The flag — written to /home/node/flag.txt in this build only.
+        # Value comes from .env, which is gitignored and never shipped to
+        # students. Empty (the default) builds a lab with no flag in it.
+        LAB_FLAG: ${LAB_FLAG:-}
+    container_name: webbook-vuln
+    ports:
+      - "127.0.0.1:8080:3000"
+    restart: unless-stopped
+    pids_limit: 256
+    mem_limit: 768m
+
+  webbook-patched:
+    build:
+      context: ./webbook
+      args:
+        NEXT_VERSION: 15.1.9
+    container_name: webbook-patched
+    ports:
+      - "127.0.0.1:8081:3000"
+    restart: unless-stopped
+    pids_limit: 256
+    mem_limit: 768m

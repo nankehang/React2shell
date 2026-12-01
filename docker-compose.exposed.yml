@@ -1,0 +1,45 @@
+# ===========================================================================
+#  OVERRIDE — use ONLY when students must reach the lab from off-box
+#  (classroom LAN, or an ngrok tunnel).
+#
+#      docker compose -f docker-compose.yml -f docker-compose.exposed.yml up -d
+#
+#  What it changes versus the default:
+#    * binds 0.0.0.0 instead of 127.0.0.1, so the port is reachable
+#    * puts the vulnerable container on an EGRESS-BLOCKED network, so a
+#      successful exploit cannot phone home, pull tooling, or pivot
+#    * drops every Linux capability and forbids privilege escalation
+#
+#  The app serves prerendered pages and needs no outbound traffic at runtime,
+#  so blocking egress costs nothing. Build first with the normal compose file
+#  (the build DOES need the network), then bring it up with this override.
+#
+#  Still true, and still your problem:
+#    - this is an unauthenticated RCE with a public exploit
+#    - put authentication in front of the tunnel (see README)
+#    - bring it up for the session, tear it down after, watch the logs
+# ===========================================================================
+services:
+  webbook:
+    ports: !override
+      - "0.0.0.0:8080:3000"
+    networks:
+      - caged
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+  webbook-patched:
+    ports: !override
+      - "0.0.0.0:8081:3000"
+    networks:
+      - caged
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+networks:
+  caged:
+    internal: true

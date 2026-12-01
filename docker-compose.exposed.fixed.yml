@@ -1,0 +1,108 @@
+# ===========================================================================
+#  OVERRIDE — ให้นักเรียนเข้าถึง lab จากเครื่องอื่น (classroom LAN / ngrok)
+#
+#      docker compose -f docker-compose.yml -f docker-compose.exposed.fixed.yml up -d
+#
+#  ไฟล์นี้แทน docker-compose.exposed.yml ตัวเดิม ซึ่งมีบั๊ก:
+#  Docker จะ "รับ" คำขอ publish port ไว้แต่ "ไม่สร้าง binding" ให้เลย เมื่อ
+#  container อยู่บน network ที่ internal: true  ผลคือ lab เข้าถึงไม่ได้ทั้งหมด
+#  (ตรวจได้จาก NetworkSettings.Ports ที่เป็น {"3000/tcp":[]} และ curl ได้ 000)
+#  ดูรายละเอียดการวัดที่ REVIEW.md หัวข้อ 1
+#
+#  วิธีแก้: แยกหน้าที่กัน
+#    * webbook / webbook-patched  อยู่บน caged (internal) และไม่ publish port เอง
+#      -> ไม่มี egress เลย exploit ที่สำเร็จจะ phone home / pull tooling ไม่ได้
+#    * edge-*  เป็น socat เล็ก ๆ คาบทั้ง caged และ outside
+#      -> publish port ได้เพราะอยู่บน network ปกติ แล้ว forward เข้า caged
+#
+#  ที่ยังเหมือนเดิม:
+#    * cap_drop: ALL + no-new-privileges บนตัวแอป
+#    * pids_limit / mem_limit จาก docker-compose.yml
+#
+#  build ด้วยไฟล์ปกติก่อน (การ build ต้องใช้ network, runtime ไม่ต้อง):
+#      docker compose build
+#
+#  --- ตรวจก่อนเปิด tunnel ทุกครั้ง: ต้องผ่านทั้ง 2 ข้อ ---------------------
+#
+#  1) port เข้าถึงได้  (ขั้นที่ checklist เดิมไม่มี และเป็นเหตุให้บั๊กรอดมา)
+#       curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8080/
+#       -> ต้องได้ 200   ถ้าได้ 000 แปลว่า cage รัดจนเข้าไม่ได้
+#
+#  2) cage ยังรัดอยู่
+#       docker compose exec webbook sh -c \
+#         'timeout 5 node -e "fetch(\"http://example.com\").then(()=>console.log(\"EGRESS OPEN - STOP\")).catch(()=>console.log(\"egress blocked - good\"))"'
+#       -> ต้องได้ egress blocked - good
+#
+#  ยังจริงอยู่ และยังเป็นความรับผิดชอบของคุณ:
+#    - นี่คือ unauthenticated RCE ที่มี exploit สาธารณะแล้ว
+#    - ต้องมี authentication หน้า tunnel  เช่น
+#        ngrok http 8080 --basic-auth "student:pick-something"
+#    - เปิดเฉพาะช่วงสอน ปิดทันทีที่จบ และดู log ตลอด
+#    - หมุน LAB_FLAG ใหม่ก่อนทุกรอบที่เก็บคะแนน
+# ===========================================================================
+services:
+  webbook:
+    # ไม่ publish port เอง ให้ edge-vuln เป็นทางเข้าแทน
+    ports: !reset []
+    networks:
+      - caged
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+  webbook-patched:
+    ports: !reset []
+    networks:
+      - caged
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+  # ทางเข้าของตัวที่มีช่องโหว่ - ตัวนี้คือตัวเดียวที่ควร tunnel ออกไป
+  edge-vuln:
+    image: alpine/socat:latest
+    container_name: webbook-edge-vuln
+    command: TCP-LISTEN:8080,fork,reuseaddr TCP:webbook:3000
+    ports:
+      - "0.0.0.0:8080:8080"
+    networks:
+      - caged
+      - outside
+    depends_on:
+      - webbook
+    restart: unless-stopped
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 64
+    mem_limit: 64m
+
+  # ทางเข้าของตัวที่ patch แล้ว - เก็บไว้ดูเทียบในเครื่องตัวเอง อย่า tunnel ออก
+  edge-patched:
+    image: alpine/socat:latest
+    container_name: webbook-edge-patched
+    command: TCP-LISTEN:8081,fork,reuseaddr TCP:webbook-patched:3000
+    ports:
+      - "127.0.0.1:8081:8081"
+    networks:
+      - caged
+      - outside
+    depends_on:
+      - webbook-patched
+    restart: unless-stopped
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 64
+    mem_limit: 64m
+
+networks:
+  # ตัวแอปอยู่ในนี้ ไม่มีทางออกสู่ภายนอก
+  caged:
+    internal: true
+  # edge อยู่ทั้งสอง network จึง publish port ได้
+  outside: {}

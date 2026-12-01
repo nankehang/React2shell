@@ -1,0 +1,16 @@
+{
+  "name": "webbook",
+  "version": "1.4.2",
+  "private": true,
+  "description": "Webbook - your library, everywhere.",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start -p 3000"
+  },
+  "dependencies": {
+    "next": "15.1.0",
+    "react": "19.0.0",
+    "react-dom": "19.0.0"
+  }
+}

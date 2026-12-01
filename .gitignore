@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.next/
+.env
+.probe-response.tmp
+dist-student/
+*.zip
+*.tar.gz
