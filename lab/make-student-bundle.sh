@@ -11,7 +11,7 @@
 # So: students get the source and the tooling, you keep the flag.
 #
 # Usage:  bash lab/make-student-bundle.sh
-# Output: dist-student/webbook-lab-student.zip
+# Output: dist-student/webbook-lab-student.zip  (or .tar.gz when zip is absent)
 # ---------------------------------------------------------------------------
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -35,12 +35,30 @@ rm -f "$STAGE/lab/make-student-bundle.sh" "$STAGE/lab/blast-radius.sh" \
       "$STAGE/lab/plant-flag.sh"
 # TEACHING.md is deliberately NOT copied: it is the lesson plan, which means
 # it is the answer key — root cause, patched versions, flag locations, the lot.
+# Nor is .env.example: its only job is to advertise LAB_FLAG to whoever runs
+# the scored build, and students never do.
 cp docker-compose.yml "$STAGE/"
-cp .env.example "$STAGE/.env.example"
 
-# README minus the flag section — students should not know what they are
-# looking for, or where.
-awk '/^## The flag$/{skip=1} /^## Running the demo$/{skip=0} !skip' README.md \
+# webbook/Dockerfile and docker-compose.yml both have to ship — students build
+# from them — and both named the flag's exact path, which made the claim above
+# false for anyone who opened them. Strip the flag steps instead: LAB_FLAG is
+# always empty on a student build, so they were dead code in this copy anyway.
+awk '/^# The flag\./{skip=1} skip&&/^    fi$/{skip=0; next} !skip' \
+    "$STAGE/webbook/Dockerfile" > "$STAGE/webbook/Dockerfile.tmp"
+mv "$STAGE/webbook/Dockerfile.tmp" "$STAGE/webbook/Dockerfile"
+awk '/^        # The flag/{skip=1} skip&&/^        LAB_FLAG:/{skip=0; next} !skip' \
+    "$STAGE/docker-compose.yml" > "$STAGE/docker-compose.tmp"
+mv "$STAGE/docker-compose.tmp" "$STAGE/docker-compose.yml"
+
+# README minus the flag section, minus anything fenced off as instructor-only,
+# minus the Layout lines for tooling students do not get. Students should not
+# know what they are looking for, or where.
+awk '/<!-- instructor -->/{ins=1; next}
+     /<!-- \/instructor -->/{ins=0; next}
+     /^## The flag$/{skip=1}
+     /^## Running the demo$/{skip=0}
+     !skip && !ins' README.md \
+  | grep -v "(instructor only)" \
   > "$STAGE/README.md"
 
 cat > "$STAGE/START-HERE.md" <<'TXT'
@@ -79,18 +97,30 @@ if [ -n "$STRAY" ]; then
   echo "$STRAY" >&2
   exit 1
 fi
-echo "  clean — no flags, no .env"
+# The flag's path, not just its value. Both shipped files named it before, so
+# assert the strip above actually happened rather than trusting it.
+if grep -rIn "LAB_FLAG\|/app/\.env" "$STAGE" 2>/dev/null; then
+  echo "ABORT: the flag's location leaked into the bundle (see above)" >&2
+  exit 1
+fi
+echo "  clean — no flag value, no env file, no flag path"
 
 echo "archiving..."
-ZIP="webbook-lab-student.zip"
+# Order matters. PowerShell's Compress-Archive writes entry names with
+# backslashes, which Linux `unzip` warns about and some tools refuse outright
+# — and the classroom runs Kali. Use it only if nothing else is available.
 if command -v zip >/dev/null 2>&1; then
+  ZIP="webbook-lab-student.zip"
   (cd "$OUT" && zip -qr "$ZIP" webbook-lab)
-elif command -v powershell >/dev/null 2>&1; then
-  powershell -NoProfile -Command \
-    "Compress-Archive -Path '$OUT/webbook-lab' -DestinationPath '$OUT/$ZIP' -Force"
-else
+elif command -v tar >/dev/null 2>&1; then
   ZIP="webbook-lab-student.tar.gz"
   tar -czf "$OUT/$ZIP" -C "$OUT" webbook-lab
+else
+  ZIP="webbook-lab-student.zip"
+  powershell -NoProfile -Command \
+    "Compress-Archive -Path '$OUT/webbook-lab' -DestinationPath '$OUT/$ZIP' -Force"
+  echo "  note: made with Compress-Archive — entry paths use backslashes;" >&2
+  echo "        tell students to extract with 'unzip' and ignore the warning." >&2
 fi
 
 rm -rf "$STAGE"

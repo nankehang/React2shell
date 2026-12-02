@@ -31,9 +31,11 @@ docker compose ps                 # confirm both are Up
 docker compose down               # stop everything
 ```
 
+<!-- instructor -->
 > A clone of this repo builds **without a flag** — `.env` is gitignored, so
 > `LAB_FLAG` is empty and the flag step is skipped. See [The flag](#the-flag)
 > for the two ways to add one.
+<!-- /instructor -->
 
 ---
 
@@ -91,18 +93,82 @@ the fast path for rotating between sessions, but the file lives in the writable
 layer: it survives `restart` and `stop`/`start`, and is gone after `down`, `rm`
 or any `up` that recreates the container. Rerun the script then.
 
-Verify either way:
+### Capturing it, and checking it during a session
+
+The instructor-side runbook. Steps 1 and 5 are the ones that get skipped and
+then cost you ten minutes in front of the room.
+
+**1. Before the room arrives — plant it and prove both twins.**
 
 ```bash
-docker exec -u node webbook-vuln   cat /app/.env   # the flag
-docker exec -u node webbook-patched cat /app/.env  # No such file — correct
+docker compose up -d
+bash lab/plant-flag.sh 'DCS{fresh_one_per_session}'
 ```
 
-Rotate it before every scored session — any flag that has appeared in a
-terminal, a container log or a chat window is burned.
+The script already checks both containers, but if you baked the flag in with
+`.env` instead, check by hand. Both lines must behave as shown:
 
-`lab/blast-radius.sh` prints it without exploiting anything, so you can show the
-payoff even if no live exploit runs in the room.
+```bash
+docker exec -u node webbook-vuln    cat /app/.env   # LAB_FLAG=DCS{...}
+docker exec -u node webbook-patched cat /app/.env   # No such file — correct
+```
+
+If the patched twin also prints a flag, the lab proves nothing: "did it land on
+8080 or 8081?" stops having an answer. Stop and fix that before teaching.
+
+**2. The three ways the flag comes out.** Same flag, different audiences:
+
+```bash
+# you, no exploit at all — the "so what if it RCEs?" demo
+bash lab/blast-radius.sh
+
+# you, straight at it
+docker exec -u node webbook-vuln cat /app/.env
+
+# a student, through the CVE — their payload runs inside the server, so
+# either of these is a valid capture:
+#   cat /app/.env
+#   process.env.LAB_FLAG
+```
+
+`process.env.LAB_FLAG` works because `/app/.env` sits in the Next project root
+and `BaseServer`'s constructor loads it through `@next/env` at boot. If you
+planted the flag into an already-running container by hand rather than with
+`lab/plant-flag.sh`, restart it once or that second path stays empty:
+
+```bash
+docker restart webbook-vuln
+```
+
+**3. Checking a submission.** Compare against the live container, never against
+your notes or this file — the container is the only thing that cannot be stale:
+
+```bash
+SUBMITTED='DCS{what_they_handed_you}'
+docker exec -u node webbook-vuln cat /app/.env \
+  | grep -qxF "LAB_FLAG=$SUBMITTED" && echo VALID || echo INVALID
+```
+
+**4. Checking *how* they got it.** A flag alone does not prove they exploited
+anything — they may have read it over someone's shoulder. The RSC error channel
+leaves the evidence in your own log:
+
+```bash
+docker compose logs webbook | grep -E "digest: '[^0-9]"
+```
+
+A real capture shows a non-numeric digest carrying their command output. No
+hits means no exploitation went through this container, whatever they submitted.
+See [Detection](#detection) for why that grep works.
+
+**5. After the session — burn it.**
+
+```bash
+docker compose down
+```
+
+Any flag that has reached a terminal, a container log or a chat window is
+spent. Plant a new one next time; step 1 takes five seconds.
 
 ---
 
@@ -283,9 +349,9 @@ and do not leave the tunnel open unattended.
 ## Layout
 
 ```
-docker-compose.yml     two builds of one app; passes LAB_FLAG to the vuln one
+docker-compose.yml     two builds of one app, one pinned version apart
 webbook/               the Next.js App Router source (the "normal" site)
-  Dockerfile           ARG NEXT_VERSION is the entire difference; writes /app/.env
+  Dockerfile           ARG NEXT_VERSION is the entire difference; plants the flag
   app/                 routes: / · /library · /book/[slug] · 404
   app/actions.js       the one Server Action (newsletter signup)
   components/          header, footer, cards, CSS-generated covers
@@ -293,8 +359,8 @@ webbook/               the Next.js App Router source (the "normal" site)
 lab/fingerprint.sh     black-box recon
 lab/triage.sh          version + advisory triage across both twins
 lab/probe.sh           the RSC wire format, one step at a time
-lab/blast-radius.sh    impact, and the flag
-lab/plant-flag.sh      set or rotate the flag without rebuilding
+lab/blast-radius.sh    impact, and the flag            (instructor only)
+lab/plant-flag.sh      set or rotate the flag, no rebuild (instructor only)
 TEACHING.md            45-minute lesson plan, ภาษาไทย
 ```
 
