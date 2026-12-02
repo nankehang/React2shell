@@ -1,0 +1,44 @@
+# ============================================================================
+#  Webbook — OFFLINE stack. No internet, no npm, no image pull, no build.
+#
+#  This is the file that ships on the USB stick. Load the images first:
+#      bash load.sh                     (Linux / macOS / Git Bash)
+#      powershell -File load.ps1        (Windows)
+#  then this file starts them.
+#
+#    http://localhost:8080   next@15.1.0   VULNERABLE  (CVE-2025-55182)
+#    http://localhost:8081   next@15.1.9   PATCHED
+#
+#  Service names, container names and ports are identical to the build-based
+#  docker-compose.yml on purpose: lab/triage.sh and lab/probe.sh address the
+#  stack by those, so they keep working against either file untouched.
+#
+#  SAFETY — this stack is deliberately exploitable:
+#    * ports are bound to 127.0.0.1 only, never 0.0.0.0
+#    * no host directories are mounted into the containers
+#    * the app runs as the unprivileged `node` user
+#    * pids/memory are capped so a demo payload cannot run away with the host
+#  Do not run it on a shared machine or anywhere reachable from a network.
+#
+#  To use it against locally built images instead of loaded ones, tag them:
+#      docker tag react2shell-webbook         webbook-lab:vuln
+#      docker tag react2shell-webbook-patched webbook-lab:patched
+# ============================================================================
+services:
+  webbook:
+    image: webbook-lab:vuln
+    container_name: webbook-vuln
+    ports:
+      - "127.0.0.1:8080:3000"
+    restart: unless-stopped
+    pids_limit: 256
+    mem_limit: 768m
+
+  webbook-patched:
+    image: webbook-lab:patched
+    container_name: webbook-patched
+    ports:
+      - "127.0.0.1:8081:3000"
+    restart: unless-stopped
+    pids_limit: 256
+    mem_limit: 768m

@@ -9,3 +9,5 @@ Dockerfile  text eol=lf
 *.json      text eol=lf
 *.md        text eol=lf
 .env.example text eol=lf
+# load.ps1 only ever runs on Windows, so CRLF is the native choice there.
+*.ps1       text eol=crlf

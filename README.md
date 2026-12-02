@@ -295,6 +295,59 @@ deserialization path is reachable. Point a public PoC at `127.0.0.1:8080` and
 
 ---
 
+<!-- instructor -->
+## Handing the lab out
+
+Two bundles, depending on whether the room has internet.
+
+### Source bundle — needs a link, 32KB
+
+```bash
+bash lab/make-student-bundle.sh      # -> dist-student/webbook-lab-student.*
+```
+
+Students run `docker compose up -d --build`, which pulls two npm dependency
+trees: about four minutes each, per laptop. Fine over a decent link, miserable
+when thirty machines share one.
+
+### USB bundle — needs nothing, 250MB
+
+```bash
+bash lab/make-usb-bundle.sh          # -> dist-usb/webbook-lab-usb/
+```
+
+Copy that folder to the stick. Students run one command:
+
+```bash
+bash load.sh                                    # Linux / macOS / Git Bash
+powershell -ExecutionPolicy Bypass -File load.ps1   # Windows
+```
+
+which `docker load`s both pre-built twins off the stick and starts them. No
+registry, no npm, no pull. `lab/triage.sh` still works because `npm ls` and
+`npm audit` were already run at build time and their reports are baked into
+the images.
+
+The folder also carries `docker-compose.build.yml`, so a student who does have
+a link can build from source instead and get the identical lab.
+
+Both bundles are built from the same stripped source tree, and
+`make-usb-bundle.sh` refuses to finish unless all of these hold:
+
+- no `DCS{`, no `LAB_FLAG`, no `/app/.env` anywhere in the folder
+- neither image has the flag or its path in `docker history`
+- neither image contains `/app/.env`
+- the saved layer tar itself has no `DCS{` in it
+
+That last set matters more than it looks: a flag on a USB stick is a flag in
+thirty pockets, and `docker save` carries build metadata along with the layers.
+Students still need Docker installed — nothing on the stick can fix that — and
+they should copy the folder to local disk before loading, because Docker wants
+somewhere to unpack 250MB.
+
+---
+<!-- /instructor -->
+
 ## Safety
 
 This stack deliberately runs a version with a **CVSS 10.0 unauthenticated RCE**.
@@ -361,6 +414,10 @@ lab/triage.sh          version + advisory triage across both twins
 lab/probe.sh           the RSC wire format, one step at a time
 lab/blast-radius.sh    impact, and the flag            (instructor only)
 lab/plant-flag.sh      set or rotate the flag, no rebuild (instructor only)
+lab/make-student-bundle.sh   source bundle for students (instructor only)
+lab/make-usb-bundle.sh       offline USB bundle         (instructor only)
+lab/usb/               load.sh, load.ps1, START-HERE.md for the stick (instructor only)
+docker-compose.offline.yml   image-based stack, no build (instructor only)
 TEACHING.md            45-minute lesson plan, ภาษาไทย
 ```
 

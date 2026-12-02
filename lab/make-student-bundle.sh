@@ -30,9 +30,11 @@ rm -f "$STAGE/webbook/.env" "$STAGE/webbook/.env.local" "$STAGE/webbook/.env.pro
 cp -r lab "$STAGE/lab"
 # Instructor-only tooling. blast-radius.sh names the flag file's exact path and
 # plant-flag.sh sets it, which hands students the second half of the challenge
-# for free.
-rm -f "$STAGE/lab/make-student-bundle.sh" "$STAGE/lab/blast-radius.sh" \
-      "$STAGE/lab/plant-flag.sh"
+# for free. lab/usb/ is the USB loader: it belongs at the root of the stick,
+# next to the images it loads, not inside a source-only bundle.
+rm -f "$STAGE/lab/make-student-bundle.sh" "$STAGE/lab/make-usb-bundle.sh" \
+      "$STAGE/lab/blast-radius.sh" "$STAGE/lab/plant-flag.sh"
+rm -rf "$STAGE/lab/usb"
 # TEACHING.md is deliberately NOT copied: it is the lesson plan, which means
 # it is the answer key — root cause, patched versions, flag locations, the lot.
 # Nor is .env.example: its only job is to advertise LAB_FLAG to whoever runs
@@ -104,6 +106,15 @@ if grep -rIn "LAB_FLAG\|/app/\.env" "$STAGE" 2>/dev/null; then
   exit 1
 fi
 echo "  clean — no flag value, no env file, no flag path"
+
+# make-usb-bundle.sh needs the staged tree, not an archive: it builds the
+# offline images from this exact stripped source so the USB copy and the
+# student copy cannot drift apart.
+if [ "${STAGE_ONLY:-0}" = "1" ]; then
+  echo
+  echo "stage kept at $STAGE (STAGE_ONLY=1), not archiving"
+  exit 0
+fi
 
 echo "archiving..."
 # Order matters. PowerShell's Compress-Archive writes entry names with

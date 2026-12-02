@@ -255,6 +255,44 @@ ARG NEXT_VERSION=15.1.0    # vs 15.1.9
 
 ---
 
+## แจก lab ให้นักเรียน
+
+เลือกตามว่าห้องมีเน็ตไหม
+
+| | แบบ source | แบบ USB |
+|---|---|---|
+| สร้าง | `bash lab/make-student-bundle.sh` | `bash lab/make-usb-bundle.sh` |
+| ขนาด | 32KB | 250MB |
+| นักเรียนรัน | `docker compose up -d --build` | `bash load.sh` |
+| ต้องมีเน็ต | **ใช่** ดึง npm 2 tree ~4 นาที/เครื่อง | **ไม่** |
+
+ห้องที่เน็ตช้าหรือ 30 เครื่องแชร์เส้นเดียว ตรงนี้คือจุดที่คาบพัง — ใช้ USB
+
+```bash
+bash lab/make-usb-bundle.sh      # -> dist-usb/webbook-lab-usb/
+# ก็อปทั้งโฟลเดอร์ลง USB
+```
+
+นักเรียนรันคำสั่งเดียว `bash load.sh` (หรือ `powershell -ExecutionPolicy Bypass
+-File load.ps1` บน Windows) มัน `docker load` ทั้งสองฝาออกจากสติ๊กแล้วสตาร์ตเลย
+ไม่ต้องต่อ registry ไม่ต้อง npm
+
+`lab/triage.sh` ยังใช้ได้ปกติ เพราะ `npm ls` / `npm audit` ถูกรันตอน build image
+แล้วผลถูก bake ไว้ข้างใน — ยืนยันแล้วว่ารันแบบ offline ได้จริง เห็น
+GHSA-9qr9-h5gf-34mp บนฝา vuln และเห็น 15.1.0 vs 15.1.9 ชัด
+
+**image ที่แจกไม่มี flag** — `make-usb-bundle.sh` build จาก Dockerfile ตัวที่
+strip flag step ออกแล้ว และจะไม่ยอมจบงานถ้าเช็คไม่ผ่านทุกข้อ: ไม่มี `DCS{`
+`LAB_FLAG` `/app/.env` ในโฟลเดอร์, ไม่มีใน `docker history`, ไม่มีไฟล์
+`/app/.env` ใน image, และไม่มี `DCS{` ใน layer tar ที่ save ออกมา
+
+flag อยู่แค่บนเครื่องที่คุณโฮสต์ ตามเดิม
+
+> นักเรียนยังต้องติดตั้ง Docker เอง สติ๊กช่วยไม่ได้ — และให้ก็อปโฟลเดอร์ลง
+> disk ตัวเองก่อน `load.sh` เพราะ Docker ต้องมีที่แกะ 250MB
+
+---
+
 ## หมายเหตุเรื่อง exploit
 
 repo นี้ **ไม่มี working exploit** ให้ และเป็นความตั้งใจ
