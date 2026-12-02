@@ -171,12 +171,34 @@ bash lab/blast-radius.sh
 เพื่อให้เห็นว่า "ถ้า RCE สำเร็จ attacker ถืออะไรอยู่แล้วบ้าง"
 ได้คำตอบเดียวกันโดยไม่ต้องมีอาวุธอยู่ในห้อง
 
-**flag อยู่ที่ `/home/node/flag.txt`** — อ่านได้ด้วยสิทธิ์ของ user ที่แอปรันอยู่
+**flag อยู่ที่ `/app/.env`** — อ่านได้ด้วยสิทธิ์ของ user ที่แอปรันอยู่
 เพราะงั้นแค่ได้ code execution ก็พอ ไม่ต้อง escalate ต่อ ทำให้โจทย์วัดเรื่อง
 CVE ตัวนี้อย่างเดียวจริงๆ ไม่มีขั้นตอนอื่นมาปน
 
 flag อยู่ใน container ตัว **vuln เท่านั้น** ตัว patched ไม่มีอะไรให้เก็บ
 เพราะฉะนั้นคำถาม "ยิงเข้า 8080 หรือ 8081" จะมีคำตอบชัดเจนไม่กำกวม
+
+> **ก่อนสอน — flag ไม่ได้ติดมากับ `git clone`**
+> `.env` อยู่ใน `.gitignore` และไม่เคยถูก commit เพราะงั้น clone มา build จะได้
+> lab ที่ **ไม่มี flag** (ตั้งใจ — นักเรียนควรได้แบบนี้) build log จะบอกว่า
+> `>>> LAB_FLAG is empty: building a FLAG-FREE lab`
+>
+> ใส่ flag ได้ 2 ทาง
+> ```bash
+> # A) bake เข้า image — รอด down/up แต่ต้อง build ใหม่
+> cp .env.example .env && $EDITOR .env && docker compose up -d --build
+>
+> # B) แปะเข้า container ที่รันอยู่ — ทันที ไม่ต้อง build
+> bash lab/plant-flag.sh 'DCS{...}'
+> ```
+> ทาง B ไฟล์อยู่ใน writable layer: รอด `restart`/`stop`+`start` แต่หายเมื่อ
+> `down`, `rm` หรือ `up` ที่ recreate container — ต้องรันสคริปต์ซ้ำ
+>
+> เช็คก่อนเริ่มทุกรอบ
+> ```bash
+> docker exec -u node webbook-vuln    cat /app/.env   # ต้องเห็น flag
+> docker exec -u node webbook-patched cat /app/.env   # ต้อง No such file
+> ```
 
 ชี้ให้เห็นทั้งสองด้าน:
 - **ได้**: flag, source ทั้งหมด, ตำแหน่งใน network, env

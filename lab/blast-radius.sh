@@ -26,7 +26,7 @@ printf 'Running as the same user the Next.js server runs as.\n'
 
 run 'id'
 run 'uname -a'
-run 'cat /home/node/flag.txt'
+run 'cat /app/.env'
 run 'env | grep -iE "node_env|next" | head -6'
 run 'ls -la /app | head -12'
 run 'cat /app/package.json'

@@ -45,10 +45,26 @@ RUN npm run build
 # no privilege escalation needed, which keeps the challenge about the CVE.
 # Only the vulnerable twin gets it: compose passes LAB_FLAG to that build
 # alone, so the patched container has nothing to capture.
+#
+# It lands in /app/.env, which Next's env loader reads at startup, so a PoC can
+# take it as a file read OR as process.env.LAB_FLAG. Keep this step AFTER
+# `npm run build`: a .env present during the build would let a NEXT_PUBLIC_*
+# name get inlined into the client bundle, and the flag would leak to the
+# browser with no exploit at all.
+#
+# LAB_FLAG comes from .env at the repo root, which is gitignored and therefore
+# NOT in a fresh `git clone`. A clone builds a flag-free lab on purpose — the
+# else branch below says so in the build log instead of failing silently.
 ARG LAB_FLAG=
 RUN if [ -n "$LAB_FLAG" ]; then \
-      printf '%s\n' "$LAB_FLAG" > /home/node/flag.txt \
-   && chmod 400 /home/node/flag.txt; \
+      printf 'LAB_FLAG=%s\n' "$LAB_FLAG" > /app/.env \
+   && chmod 400 /app/.env \
+   && echo ">>> flag planted at /app/.env"; \
+    else \
+      echo ">>> LAB_FLAG is empty: building a FLAG-FREE lab (this is what students get)."; \
+      echo ">>> For the scored build: cp .env.example .env, set LAB_FLAG, then"; \
+      echo ">>>   docker compose up -d --build"; \
+      echo ">>> Already running? bash lab/plant-flag.sh 'DCS{...}' needs no rebuild."; \
     fi
 
 ENV NODE_ENV=production

@@ -6,7 +6,7 @@
 # flag has to stay on the instance you control. Anyone holding the image can
 # read it straight out without exploiting a thing:
 #
-#     docker run --rm --entrypoint sh <image> -c 'cat /home/node/flag.txt'
+#     docker run --rm --entrypoint sh <image> -c 'cat /app/.env'
 #
 # So: students get the source and the tooling, you keep the flag.
 #
@@ -24,10 +24,15 @@ mkdir -p "$STAGE"
 echo "staging..."
 cp -r webbook "$STAGE/webbook"
 rm -rf "$STAGE/webbook/node_modules" "$STAGE/webbook/.next"
+# The flag now lives at /app/.env, so a stray webbook/.env on the host would
+# ride along inside the copied source tree. Drop it before anything else.
+rm -f "$STAGE/webbook/.env" "$STAGE/webbook/.env.local" "$STAGE/webbook/.env.production"
 cp -r lab "$STAGE/lab"
-# Instructor-only tooling. blast-radius.sh names the flag file's exact path,
-# which hands students the second half of the challenge for free.
-rm -f "$STAGE/lab/make-student-bundle.sh" "$STAGE/lab/blast-radius.sh"
+# Instructor-only tooling. blast-radius.sh names the flag file's exact path and
+# plant-flag.sh sets it, which hands students the second half of the challenge
+# for free.
+rm -f "$STAGE/lab/make-student-bundle.sh" "$STAGE/lab/blast-radius.sh" \
+      "$STAGE/lab/plant-flag.sh"
 # TEACHING.md is deliberately NOT copied: it is the lesson plan, which means
 # it is the answer key — root cause, patched versions, flag locations, the lot.
 cp docker-compose.yml "$STAGE/"
@@ -66,8 +71,12 @@ if grep -rIn "DCS{" "$STAGE" 2>/dev/null; then
   echo "ABORT: a flag made it into the bundle (see above)" >&2
   exit 1
 fi
-if [ -e "$STAGE/.env" ]; then
-  echo "ABORT: .env was copied into the bundle" >&2
+# Any .env anywhere in the tree, not just at the root — the flag lives in one
+# now, and `cp -r webbook` is happy to carry a nested copy.
+STRAY=$(find "$STAGE" -name '.env' -o -name '.env.local' -o -name '.env.production')
+if [ -n "$STRAY" ]; then
+  echo "ABORT: an env file was copied into the bundle:" >&2
+  echo "$STRAY" >&2
   exit 1
 fi
 echo "  clean — no flags, no .env"

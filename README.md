@@ -31,25 +31,71 @@ docker compose ps                 # confirm both are Up
 docker compose down               # stop everything
 ```
 
+> A clone of this repo builds **without a flag** — `.env` is gitignored, so
+> `LAB_FLAG` is empty and the flag step is skipped. See [The flag](#the-flag)
+> for the two ways to add one.
+
 ---
 
 ## The flag
 
-One, in `DCS{...}` format, at **`/home/node/flag.txt`**.
+One, in `DCS{...}` format, at **`/app/.env`** inside the vulnerable container.
 
 It is readable by the app user, so reaching code execution is enough — there is
 no privilege-escalation step bolted on, which keeps the challenge about the CVE
-and nothing else.
+and nothing else. Because `/app/.env` is the Next project root, the server's env
+loader reads it at startup too, so a PoC can take it either way:
+
+```
+cat /app/.env            # file read
+process.env.LAB_FLAG     # in-process, after the server has restarted once
+```
+
+It does **not** reach the browser (the name has no `NEXT_PUBLIC_` prefix) and it
+does **not** show up in `docker exec ... env` or `/proc/<pid>/environ`, so the
+flag still costs an exploit.
 
 It exists in the **vulnerable** container only. The patched twin has nothing to
 capture, so "did it land on 8080 or 8081?" has an unambiguous answer.
 
-Set it in `.env` (gitignored, never shipped to students):
+### A fresh `git clone` has no flag — that is deliberate
+
+`.env` is gitignored and was never committed, so `LAB_FLAG` is empty on a clone
+and the Dockerfile skips the flag step entirely. You get a flag-free teaching
+lab, which is exactly what students should get. The build log says so:
+
+```
+>>> LAB_FLAG is empty: building a FLAG-FREE lab (this is what students get).
+```
+
+Two ways to get the scored version:
 
 ```bash
+# A) bake it in (survives down/up, needs a rebuild)
 cp .env.example .env
-# edit LAB_FLAG, then
+$EDITOR .env                       # set LAB_FLAG=DCS{...}
 docker compose up -d --build
+
+# B) plant it into a running container (instant, no rebuild)
+bash lab/plant-flag.sh 'DCS{...}'
+```
+
+A bakes the flag into an image layer, which means it is also recorded in the
+image metadata — `docker history --no-trunc` on the vulnerable image prints it
+in clear text, no exploit required. That is fine for an image you build and keep
+locally, but never hand that image to anyone, and prefer B for a scored session:
+B never touches image metadata.
+
+B writes the same file at runtime and restarts the vulnerable container. It is
+the fast path for rotating between sessions, but the file lives in the writable
+layer: it survives `restart` and `stop`/`start`, and is gone after `down`, `rm`
+or any `up` that recreates the container. Rerun the script then.
+
+Verify either way:
+
+```bash
+docker exec -u node webbook-vuln   cat /app/.env   # the flag
+docker exec -u node webbook-patched cat /app/.env  # No such file — correct
 ```
 
 Rotate it before every scored session — any flag that has appeared in a
@@ -237,9 +283,9 @@ and do not leave the tunnel open unattended.
 ## Layout
 
 ```
-docker-compose.yml     two builds of one app; flag 2 lives here
+docker-compose.yml     two builds of one app; passes LAB_FLAG to the vuln one
 webbook/               the Next.js App Router source (the "normal" site)
-  Dockerfile           ARG NEXT_VERSION is the entire difference; flag 1 here
+  Dockerfile           ARG NEXT_VERSION is the entire difference; writes /app/.env
   app/                 routes: / · /library · /book/[slug] · 404
   app/actions.js       the one Server Action (newsletter signup)
   components/          header, footer, cards, CSS-generated covers
@@ -247,7 +293,8 @@ webbook/               the Next.js App Router source (the "normal" site)
 lab/fingerprint.sh     black-box recon
 lab/triage.sh          version + advisory triage across both twins
 lab/probe.sh           the RSC wire format, one step at a time
-lab/blast-radius.sh    impact, and the flags
+lab/blast-radius.sh    impact, and the flag
+lab/plant-flag.sh      set or rotate the flag without rebuilding
 TEACHING.md            45-minute lesson plan, ภาษาไทย
 ```
 
@@ -257,5 +304,5 @@ TEACHING.md            45-minute lesson plan, ภาษาไทย
 cd webbook && npm install && npm run dev     # http://localhost:3000
 ```
 
-Note that the flags live in the Docker images, not the source tree, so
+Note that the flag lives in the Docker image, not the source tree, so
 `blast-radius.sh` has nothing to show in this mode.

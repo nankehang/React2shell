@@ -20,7 +20,7 @@ services:
       context: ./webbook
       args:
         NEXT_VERSION: 15.1.0
-        # The flag — written to /home/node/flag.txt in this build only.
+        # The flag — written to /app/.env in this build only.
         # Value comes from .env, which is gitignored and never shipped to
         # students. Empty (the default) builds a lab with no flag in it.
         LAB_FLAG: ${LAB_FLAG:-}

@@ -1,0 +1,11 @@
+# The lab is built and run on Linux (Kali in the classroom), but it is often
+# edited on Windows. Without this, core.autocrlf=true commits CRLF into the
+# shell scripts and they die on Kali with `bad interpreter: /bin/bash^M`.
+*.sh        text eol=lf
+Dockerfile  text eol=lf
+*.yml       text eol=lf
+*.yaml      text eol=lf
+*.mjs       text eol=lf
+*.json      text eol=lf
+*.md        text eol=lf
+.env.example text eol=lf
